@@ -1,7 +1,7 @@
 """Run one VLM-only batch for a VLM question loop, on the videos of one set, read straight from the share folder.
 
     python scripts/vlm_loop/run_batch.py --share SHARE_DIR --sets SETS_CSV --set SET --name BATCH_NAME \
-        --questions QUESTIONS_JSON [--gpus 0] [--towel_color "R,G,B; R,G,B"] [--min_free_gb 18]
+        --questions QUESTIONS_JSON [--gpus 0] [--towel_color "R,G,B; R,G,B"] [--min_free_gb 18] [--device cuda:1,3]
 
 The videos are the demo folders of the set (the rows of --set in SETS_CSV, made by make_set.py) in the share
 folder; no link or input folder is made. The script runs the VLM step of the batch pipeline
@@ -68,6 +68,8 @@ def main():
     p.add_argument("--gpus", default="0", help="GPUs the checker may use, e.g. 0 or 2,3")
     p.add_argument("--towel_color", default="167,18,135")
     p.add_argument("--min_free_gb", type=float, default=18)
+    p.add_argument("--device", default="",
+                   help='force the checker device, e.g. "cuda:1,3" splits one model over GPUs 1 and 3')
     p.add_argument("--model", default="Qwen/Qwen2.5-VL-7B-Instruct")
     p.add_argument("--video_suffix", default="_01")
     p.add_argument("--instance_suffix", default="_instance_all")
@@ -91,7 +93,7 @@ def main():
         "steps": {"track_a": "off", "track_b": "off", "mask": "off", "compare": "off", "vlm": "run"},
         "track": {"gpus": gpus},
         "vlm": {"questions": args.questions, "model": args.model, "towel_color": args.towel_color,
-                "min_free_gb": args.min_free_gb}})
+                "min_free_gb": args.min_free_gb, "device": args.device}})
     out.mkdir(parents=True, exist_ok=True)
     with open(out / "batch_config.json", "w") as f:
         json.dump(dict(cfg, share=str(args.share), sets=str(args.sets), set=args.set), f, indent=2)

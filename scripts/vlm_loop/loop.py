@@ -348,6 +348,7 @@ class Loop:
         rem.py("run_batch.py", "--share", cfg["share"], "--sets", f"{rem.work}/sets.csv", "--set", set_name,
                "--name", name, "--questions", qfile, "--gpus", ",".join(map(str, cfg.get("gpus", [0]))),
                "--towel_color", cfg["towel_color"], "--min_free_gb", str(cfg.get("min_free_gb", 18)),
+               *(["--device", cfg["device"]] if cfg.get("device") else []),
                "--model", cfg.get("model", "Qwen/Qwen2.5-VL-7B-Instruct"),
                "--wait_minutes", str(cfg.get("wait_minutes", 5)),
                "--max_wait_hours", str(cfg.get("max_wait_hours", 12)),

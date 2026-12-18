@@ -231,21 +231,25 @@ def anomaly_score(answers: dict[str, dict]) -> float:
 
 
 class QwenChecker:
-    """Qwen2.5-VL or Qwen3-VL (a hub name or a local folder) on one device ("cpu", "cuda:N"), loaded once and
-    reused for every video."""
+    """Qwen2.5-VL or Qwen3-VL (a hub name or a local folder) on one device ("cpu", "cuda:N"), or "cuda:1,3" for
+    one model split over GPUs 1 and 3, loaded once and reused for every video."""
 
     def __init__(self, model_name: str = DEFAULT_MODEL, device: str = "cpu", model_cache: Path = MODEL_CACHE):
         import torch
         from transformers import AutoModelForImageTextToText, AutoProcessor
 
-        self.torch, self.device = torch, device
+        self.torch = torch
         model_cache.mkdir(parents=True, exist_ok=True)
+        # "cuda:1,3": one model split over these GPUs (too big for one, e.g. 32B); otherwise one device as before
+        gpus = [int(g) for g in device[5:].split(",")] if device.startswith("cuda:") and "," in device else []
+        spread = {"device_map": "auto",
+                  "max_memory": {g: int(torch.cuda.mem_get_info(g)[0] * 0.9) for g in gpus}} if gpus else {}
 
         def load(local_only):
             processor = AutoProcessor.from_pretrained(model_name, cache_dir=model_cache, local_files_only=local_only)
             model = AutoModelForImageTextToText.from_pretrained(
                 model_name, torch_dtype="auto", attn_implementation="sdpa", cache_dir=model_cache,
-                local_files_only=local_only)
+                local_files_only=local_only, **spread)
             return processor, model
 
         try:
@@ -253,7 +257,8 @@ class QwenChecker:
         except OSError:  # not in checkpoints/vlm yet: download it there
             print(f"Downloading {model_name} into {model_cache}...", flush=True)
             self.processor, model = load(False)
-        self.model = model.to(device).eval()
+        self.model = (model if gpus else model.to(device)).eval()
+        self.device = self.model.device if gpus else device  # split model: the device of its first layer
         tok = self.processor.tokenizer
         self.yes_ids = [tok.encode(w, add_special_tokens=False)[0] for w in ("Yes", "yes")]
         self.no_ids = [tok.encode(w, add_special_tokens=False)[0] for w in ("No", "no")]
@@ -265,7 +270,10 @@ class QwenChecker:
         content = [{"type": "image", "image": p.resolve().as_uri()} for p in images]
         content.append({"type": "text", "text": f"{question} Answer Yes or No."})
         messages = [{"role": "user", "content": content}]
-        text = self.processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+        # enable_thinking=False: Qwen3.5 otherwise starts with its reasoning, not with Yes/No; the chat templates
+        # of the other models do not use it
+        text = self.processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True,
+                                                  enable_thinking=False)
         # the images are resized in steps of the model's patch size (14 for Qwen2.5-VL, 16 for Qwen3-VL)
         image_inputs, video_inputs = process_vision_info(
             messages, image_patch_size=self.processor.image_processor.patch_size)

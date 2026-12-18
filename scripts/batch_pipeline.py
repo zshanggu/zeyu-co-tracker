@@ -67,7 +67,7 @@ DEFAULTS = {
     "compare": {"direction": "B vs A", "view": "pairs", "metric": "position", "time": "truncate",
                 "radius": 2, "vmax": None, "mask_step": 5, "mask_rule": "both"},
     "vlm": {"questions": "", "model": "Qwen/Qwen2.5-VL-7B-Instruct", "min_free_gb": 18,
-            "towel_color": "167,18,135"},
+            "towel_color": "167,18,135", "device": ""},
 }
 STEPS = ("track_a", "track_b", "mask", "compare", "vlm")
 MODES = ("run", "missing", "off")
@@ -251,7 +251,11 @@ def free_gpu_memory():
 
 
 def vlm_device(cfg):
-    """'cuda:N' / 'cpu' and why: the selected tracking GPU with the most free memory, if it has room."""
+    """'cuda:N' / 'cpu' and why: the selected tracking GPU with the most free memory, if it has room.
+    With vlm.device set, that device as it is."""
+    forced = cfg["vlm"].get("device")
+    if forced:  # e.g. "cuda:1,3": one model over two GPUs; used as it is
+        return forced, f"{forced} (vlm.device)"
     gpus = cfg["track"].get("gpus") or []
     if not gpus:
         return "cpu", "CPU (no GPU selected)"
